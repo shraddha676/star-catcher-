@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Star Catcher Game</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:20px;min-height:100vh;
+ display:flex;justify-content:center;align-items:center;
+ font-family:Arial,sans-serif;color:white;text-align:center;
+ background:linear-gradient(135deg,#171747,#5146a5,#a04491);
+}
+.game{width:min(560px,100%)}
+h1{font-size:35px}
+p{color:#e0dcff}
+.stats{display:flex;justify-content:space-around;gap:8px;margin:15px 0}
+.stats div{background:#ffffff25;padding:12px;border-radius:12px;flex:1}
+canvas{
+ width:100%;height:auto;background:#172653;
+ border:3px solid #a9baff;border-radius:18px;
+ touch-action:none;
+}
+button{
+ border:0;border-radius:12px;padding:12px 17px;
+ margin:5px;background:#ffe27a;color:#222;
+ font-weight:bold;font-size:15px;cursor:pointer;
+}
+#message{font-weight:bold;color:#ffe27a;min-height:25px}
+</style>
+</head>
+<body>
+<div class="game">
+<h1>⭐ Star Catcher</h1>
+<p>Catch 10 stars before missing 5!</p>
+
+<div class="stats">
+<div>Score: <b id="score">0</b>/10</div>
+<div>Misses: <b id="misses">0</b>/5</div>
+<div>Best: <b id="best">0</b></div>
+</div>
+
+<canvas id="game" width="560" height="440"></canvas>
+
+<div>
+<button id="left">⬅ Left</button>
+<button id="start">▶ Start / Restart</button>
+<button id="right">Right ➡</button>
+</div>
+
+<div id="message">Press Start to play!</div>
+<p>Keyboard: ← → or A / D<br>
+Catch stars ⭐ and earn points!</p>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let score=0,misses=0,best=0;
+let stars=[],player={x:249,y:386,w:62,h:20};
+let running=false,keys={},lastTime=0,spawn=0;
+
+try{
+ best=Number(localStorage.getItem("starBest")||0);
+}catch(e){}
+document.getElementById("best").textContent=best;
+
+function startGame(){
+ score=0;misses=0;stars=[];
+ player.x=249;
+ running=true;spawn=0;lastTime=0;
+ keys={};
+ updateStats();
+ document.getElementById("message").textContent="Catch the stars!";
+ requestAnimationFrame(loop);
+}
+
+function updateStats(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("misses").textContent=misses;
+ document.getElementById("best").textContent=best;
+}
+
+function makeStar(){
+ stars.push({
+ x:20+Math.random()*520,
+ y:-20,
+ speed:130+Math.random()*80,
+ r:12
+ });
+}
+
+function drawStar(x,y,r){
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.beginPath();
+ for(let i=0;i<10;i++){
+  let a=-Math.PI/2+i*Math.PI/5;
+  let radius=i%2===0?r:r*.45;
+  ctx.lineTo(Math.cos(a)*radius,Math.sin(a)*radius);
+ }
+ ctx.closePath();
+ ctx.fillStyle="#ffe27a";
+ ctx.shadowColor="#ffe27a";
+ ctx.shadowBlur=15;
+ ctx.fill();
+ ctx.restore();
+}
+
+function draw(){
+ ctx.clearRect(0,0,560,440);
+
+ ctx.fillStyle="#ffffff35";
+ for(let i=0;i<35;i++){
+  ctx.fillRect((i*83+21)%560,(i*47+15)%440,2,2);
+ }
+
+ stars.forEach(s=>drawStar(s.x,s.y,s.r));
+
+ ctx.fillStyle="#8de4ff";
+ ctx.strokeStyle="white";
+ ctx.lineWidth=3;
+ ctx.beginPath();
+ ctx.roundRect(player.x,player.y,player.w,player.h,8);
+ ctx.fill();
+ ctx.stroke();
+
+ ctx.fillStyle="#172044";
+ ctx.font="bold 12px Arial";
+ ctx.textAlign="center";
+ ctx.fillText("CATCH",player.x+31,400);
+}
+
+function finish(won){
+ running=false;
+ document.getElementById("message").textContent=
+ won?"🎉 YOU WIN! Amazing job!":"Game Over! Try again!";
+ if(score>best){
+  best=score;
+  try{localStorage.setItem("starBest",best)}catch(e){}
+ }
+ updateStats();
+}
+
+function loop(time){
+ if(!running)return;
+
+ let dt=Math.min((time-(lastTime||time))/1000,.04);
+ lastTime=time;
+
+ if(keys.ArrowLeft||keys.a||keys.A)player.x-=340*dt;
+ if(keys.ArrowRight||keys.d||keys.D)player.x+=340*dt;
+
+ player.x=Math.max(0,Math.min(498,player.x));
+
+ spawn+=dt;
+ if(spawn>.85){
+  makeStar();
+  spawn=0;
+ }
+
+ for(let i=stars.length-1;i>=0;i--){
+  let s=stars[i];
+  s.y+=s.speed*dt;
+
+  let caught=
+   s.y+s.r>=player.y &&
+   s.y-s.r<=player.y+player.h &&
+   s.x>=player.x-s.r &&
+   s.x<=player.x+player.w+s.r;
+
+  if(caught){
+   stars.splice(i,1);
+   score++;
+   updateStats();
+   document.getElementById("message").textContent="⭐ Great catch! +1";
+   if(score>=10){draw();finish(true);return;}
+  }
+  else if(s.y-s.r>440){
+   stars.splice(i,1);
+   misses++;
+   updateStats();
+   if(misses>=5){draw();finish(false);return;}
+  }
+ }
+
+ draw();
+ requestAnimationFrame(loop);
+}
+
+document.getElementById("start").onclick=startGame;
+
+document.addEventListener("keydown",e=>{
+ keys[e.key]=true;
+ if(["ArrowLeft","ArrowRight"," "].includes(e.key))e.preventDefault();
+});
+
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+function hold(id,key){
+ let button=document.getElementById(id);
+ button.addEventListener("pointerdown",e=>{
+  e.preventDefault();keys[key]=true;
+ });
+ ["pointerup","pointerleave","pointercancel"].forEach(event=>{
+  button.addEventListener(event,()=>keys[key]=false);
+ });
+}
+
+hold("left","ArrowLeft");
+hold("right","ArrowRight");
+
+canvas.addEventListener("pointerdown",move);
+canvas.addEventListener("pointermove",e=>{
+ if(e.buttons)move(e);
+});
+
+function move(e){
+ if(!running)return;
+ let rect=canvas.getBoundingClientRect();
+ player.x=(e.clientX-rect.left)*560/rect.width-player.w/2;
+ player.x=Math.max(0,Math.min(498,player.x));
+}
+
+draw();
+</script>
+</body>
+</html>
